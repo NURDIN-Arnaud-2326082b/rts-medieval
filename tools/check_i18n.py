@@ -24,6 +24,12 @@ EXTRA = [
     "Difficile", "Ressources de départ", "Standard", "Abondantes", "Exploration",
     "Débutant", "Expert", "Apprend les bases : économie lente, petites attaques très tardives.", "Joue tranquillement, attaque vers 13 minutes avec de petites armées.", "Adversaire équilibré : économie correcte, attaques régulières.", "Bonne économie, deuxième hôtel de ville, adapte son armée à la vôtre.", "Économie optimisée et légère prime de récolte, harcèle vos villageois, attaque tôt.",
     "Brouillard de guerre", "Carte révélée", "Vitesse du jeu", "Rapide (x1,5)", "Très rapide (x2)",
+    "Carte", "Carte aléatoire",
+    "Vallée des Quatre Couronnes", "Plaines Dorées", "Bois Profonds", "Les Deux Rives",
+    "Un lac central, des forêts éparses et de l'or autour du lac.",
+    "Terrain ouvert, peu de bois, beaucoup d'or au centre : parties rapides et agressives.",
+    "Forêt dense percée de chemins : bases faciles à défendre, parties longues.",
+    "Une rivière coupe la carte en deux ; trois gués permettent de la traverser.",
 ]
 
 

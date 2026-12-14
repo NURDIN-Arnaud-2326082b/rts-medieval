@@ -29,6 +29,10 @@ var drop_target = null
 var build_queue: Array = []
 var last_res_pos := Vector2.ZERO
 var last_res_type := ""
+## Bâtiment qui abrite l'unité (null si elle est sur la carte).
+var garrisoned = null
+## Tâche à reprendre à la sortie de garnison (cloche de l'hôtel de ville).
+var resume = null
 
 var cd := 0.0
 var dir := 1.0
@@ -123,6 +127,14 @@ func order_build(b) -> void:
 	tool = "hammer"
 
 
+func order_garrison(b) -> void:
+	if not game.alive(b):
+		return
+	stop_all()
+	state = "garrison"
+	target = b
+
+
 func queue_build(b) -> void:
 	if state == "build" and game.alive(target):
 		build_queue.append(b)
@@ -165,6 +177,7 @@ func tick(dt: float) -> void:
 		"return": _return(dt)
 		"build": _build(dt)
 		"attack": _attack(dt)
+		"garrison": _garrison(dt)
 	position = D.iso(p)
 	anim_t += dt
 	_update_frame()
@@ -379,7 +392,21 @@ func _gather(dt: float) -> void:
 	r.amount -= amt
 	carry += amt
 	if r.amount <= 0.0:
-		game.deplete(r)
+		game.deplete(r, self)
+
+
+func _garrison(dt: float) -> void:
+	var b = target
+	if not game.alive(b) or not game.can_garrison(self, b):
+		state = "idle"
+		target = null
+		return
+	var r := _approach(b, 0.72, dt)
+	if r == -1:
+		state = "idle"
+		target = null
+	elif r == 1:
+		game.garrison_enter(self, b)
 
 
 func _retarget() -> void:

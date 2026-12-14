@@ -54,7 +54,7 @@ const UNITS := {
 const BUILDINGS := {
 	"towncenter": {"name": "Hôtel de ville", "size": 4, "cost": {"wood": 275, "stone": 100}, "time": 120.0, "hp": 2400.0, "am": 3.0, "ap": 5.0,
 		"los": 8, "pop": 5, "drop": ["food", "wood", "gold", "stone"], "trains": ["villager"], "research": ["loom", "feudal", "wheelbarrow", "castle"],
-		"age": 1, "atk": 5.0, "range": 6.0, "rof": 2.0, "arrows": 1, "desc": "Cœur de la cité : forme les villageois, accepte toutes les ressources et fait passer les âges."},
+		"age": 1, "atk": 5.0, "range": 6.0, "rof": 2.0, "arrows": 1, "garrison": 10, "desc": "Cœur de la cité : forme les villageois, accepte toutes les ressources et fait passer les âges."},
 	"house": {"name": "Maison", "size": 2, "cost": {"wood": 30}, "time": 25.0, "hp": 550.0, "am": 0.0, "ap": 7.0, "los": 2, "pop": 5, "age": 0,
 		"desc": "Augmente la population maximale de 5."},
 	"mill": {"name": "Moulin", "size": 2, "cost": {"wood": 100}, "time": 35.0, "hp": 600.0, "am": 0.0, "ap": 7.0, "los": 4, "drop": ["food"],
@@ -76,12 +76,21 @@ const BUILDINGS := {
 	"palisade": {"name": "Palissade", "size": 1, "cost": {"wood": 3}, "time": 6.0, "hp": 300.0, "am": 2.0, "ap": 5.0, "los": 1, "age": 0,
 		"desc": "Mur de bois bon marché. Maintenez Maj pour en poser plusieurs."},
 	"tower": {"name": "Tour de guet", "size": 1, "cost": {"wood": 25, "stone": 125}, "time": 60.0, "hp": 1000.0, "am": 1.0, "ap": 7.0, "los": 9,
-		"atk": 5.0, "range": 7.0, "rof": 2.0, "arrows": 1, "age": 1, "desc": "Tour défensive qui tire sur les ennemis proches."},
+		"atk": 5.0, "range": 7.0, "rof": 2.0, "arrows": 1, "garrison": 5, "age": 1, "desc": "Tour défensive qui tire sur les ennemis proches."},
 	"siegeworkshop": {"name": "Atelier de siège", "size": 3, "cost": {"wood": 200}, "time": 50.0, "hp": 1500.0, "am": 1.0, "ap": 6.0, "los": 5,
 		"trains": ["ram", "mangonel"], "age": 2, "req": "blacksmith", "desc": "Construit les engins de siège."},
 	"castle": {"name": "Château", "size": 4, "cost": {"stone": 650}, "time": 180.0, "hp": 4800.0, "am": 8.0, "ap": 10.0, "los": 10, "pop": 20,
-		"atk": 11.0, "range": 8.0, "rof": 2.0, "arrows": 3, "trains": ["guard"], "age": 2, "desc": "Forteresse imprenable. Entraîne la Garde royale."},
+		"atk": 11.0, "range": 8.0, "rof": 2.0, "arrows": 3, "garrison": 20, "trains": ["guard"], "age": 2, "desc": "Forteresse imprenable. Entraîne la Garde royale."},
 }
+
+## Cartes : identifiant, nom, description. La graine fixe rend chaque carte identique d'une partie à l'autre.
+const MAPS := [
+	["valley", "Vallée des Quatre Couronnes", "Un lac central, des forêts éparses et de l'or autour du lac."],
+	["plains", "Plaines Dorées", "Terrain ouvert, peu de bois, beaucoup d'or au centre : parties rapides et agressives."],
+	["forest", "Bois Profonds", "Forêt dense percée de chemins : bases faciles à défendre, parties longues."],
+	["river", "Les Deux Rives", "Une rivière coupe la carte en deux ; trois gués permettent de la traverser."],
+]
+const MAP_SEED := 4242
 
 const BUILD_ECO := ["house", "mill", "lumbercamp", "miningcamp", "farm", "towncenter"]
 const BUILD_MIL := ["barracks", "archery", "stable", "blacksmith", "palisade", "tower", "siegeworkshop", "castle"]

@@ -9,6 +9,8 @@ const Hud = preload("res://scripts/ui/hud.gd")
 const Menu = preload("res://scripts/ui/menu.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const SaveGame = preload("res://scripts/save_game.gd")
+const D = preload("res://scripts/data.gd")
 
 var theme: Theme
 var sfx
@@ -33,6 +35,8 @@ var shot_dir := ""
 var shots_done := {}
 var auto_ms := 0.0
 var auto_levels := [2, 2, 2]
+var auto_map := "valley"
+var auto_save_test := false
 
 
 func _ready() -> void:
@@ -58,6 +62,9 @@ func _ready() -> void:
 		if a.begins_with("--uitest="):
 			_ui_test(a.substr(9))
 			return
+		if a.begins_with("--featuretest="):
+			_feature_test(a.substr(14))
+			return
 		if a == "--autotest":
 			autotest = true
 		elif a.begins_with("--shots="):
@@ -66,6 +73,10 @@ func _ready() -> void:
 			auto_levels = Array(a.substr(11).split(",")).map(func(x): return int(x))
 		elif a.begins_with("--until="):
 			auto_until = float(a.substr(8))
+		elif a.begins_with("--map="):
+			auto_map = a.substr(6)
+		elif a == "--savetest":
+			auto_save_test = true
 	if autotest:
 		sfx.volume_db = -80.0
 		for p in sfx.pool:
@@ -73,7 +84,7 @@ func _ready() -> void:
 		start_game({
 			"players": [{"type": "human", "name": "Testeur"}, {"type": "ai", "name": "IA Rouge", "level": auto_levels[0]},
 				{"type": "ai", "name": "IA Verte", "level": auto_levels[1]}, {"type": "ai", "name": "IA Jaune", "level": auto_levels[2]}],
-			"turn_time": 0.0, "rich": false, "reveal": true, "speed": 1.0})
+			"turn_time": 0.0, "rich": false, "reveal": true, "speed": 1.0, "map": auto_map, "seed": D.MAP_SEED})
 		edge_scroll = false
 		if shot_dir != "":
 			for b in game.buildings:
@@ -113,14 +124,15 @@ func set_language(code: String) -> void:
 	show_menu()
 
 
-func start_game(s: Dictionary) -> void:
+func start_game(s: Dictionary, save := {}) -> void:
+	_cleanup_game()
 	if menu_layer != null:
 		menu_layer.queue_free()
 		menu_layer = null
 	game = Game.new()
 	game.sfx = sfx
 	add_child(game)
-	game.setup(s)
+	game.setup(s, save)
 	cam = Camera2D.new()
 	game.add_child(cam)
 	cam.make_current()
@@ -141,14 +153,57 @@ func start_game(s: Dictionary) -> void:
 	turn_time = s["turn_time"]
 	speed = s["speed"]
 	hotseat = game.humans.size() > 1
-	game.set_viewer(game.humans[0])
+	var first: int = game.humans[0] if game.humans.size() > 0 else game.active[0]
+	if not save.is_empty():
+		first = int(save.get("viewer", first))
+		hotseat = bool(save.get("hotseat", hotseat))
+		turn_left = float(save.get("turn_left", turn_time))
+	game.set_viewer(first)
 	ctrl.focus_home()
 	if hotseat:
 		state = "transition"
-		hud.show_transition(game.humans[0])
+		hud.show_transition(first)
 	else:
 		state = "playing"
-		hud.show_msg(L.t("Bonne chance, %s !") % game.players[game.viewer].name, Color(0.95, 0.85, 0.55))
+		if save.is_empty():
+			hud.show_msg(L.t("Bonne chance, %s !") % game.players[game.viewer].name, Color(0.95, 0.85, 0.55))
+		else:
+			hud.show_msg(L.t("Partie chargée"), Color(0.8, 0.95, 0.7))
+
+
+# ------------------------------------------------------------------ sauvegarde
+
+func can_save() -> bool:
+	return game != null and (state == "playing" or state == "paused")
+
+
+func save_game(slot: String) -> bool:
+	if not can_save():
+		return false
+	_save_view()
+	var ok: bool = SaveGame.write(self, slot)
+	if hud != null:
+		hud.show_msg(L.t("Partie sauvegardée") if ok else L.t("Échec de la sauvegarde"), Color(0.8, 0.95, 0.7) if ok else Color(1, 0.5, 0.4))
+	return ok
+
+
+func load_game(slot: String) -> bool:
+	var v: Dictionary = SaveGame.read(slot)
+	if v.is_empty():
+		if hud != null:
+			hud.show_msg(L.t("Aucune sauvegarde à charger"), Color(1, 0.5, 0.4))
+		return false
+	var data: Dictionary = v["data"]
+	start_game(data["settings"], data)
+	return true
+
+
+func quick_save() -> void:
+	save_game(SaveGame.QUICK)
+
+
+func quick_load() -> void:
+	load_game(SaveGame.QUICK)
 
 
 func _process(delta: float) -> void:
@@ -262,10 +317,31 @@ func _autotest_step() -> void:
 			if game.time >= t and not shots_done.has(t):
 				shots_done[t] = true
 				_shot("t%04d" % int(t))
+	if auto_save_test and game.time >= 300.0 and not shots_done.has("save"):
+		shots_done["save"] = true
+		var before := _summary()
+		save_game("autotest")
+		load_game("autotest")
+		var after := _summary()
+		print("SAVETEST avant : ", before)
+		print("SAVETEST après : ", after)
+		print("SAVETEST ", "OK" if before == after else "ÉCHEC")
+		return
 	if game.time >= auto_until:
 		_autotest_report()
 		print("AUTOTEST OK")
 		get_tree().quit()
+
+
+func _summary() -> String:
+	var garr := 0
+	for b in game.buildings:
+		garr += b.garrison.size()
+	var out := "t=%d u=%d b=%d r=%d g=%d next=%d" % [int(game.time), game.units.size(), game.buildings.size(), game.resources.size(), garr, game.next_id]
+	for pid in game.active:
+		var pl = game.players[pid]
+		out += " P%d:%d/%d/%d/%d a%d t%d" % [pid, int(pl.res["food"]), int(pl.res["wood"]), int(pl.res["gold"]), int(pl.res["stone"]), pl.age, pl.techs.size()]
+	return out
 
 
 func _shot(name: String) -> void:
@@ -410,4 +486,128 @@ func _ui_test(dir: String) -> void:
 	begin_turn(hud.trans_pid)
 	await _snap(dir, "u8_bruno")
 	print("UITEST OK")
+	get_tree().quit()
+
+
+## Test des fonctions : murs en glisser-déposer, garnison, cloche, réensemencement, sauvegarde.
+func _feature_test(dir: String) -> void:
+	sfx.volume_db = -80.0
+	for p in sfx.pool:
+		p.volume_db = -80.0
+	edge_scroll = false
+	start_game({"players": [{"type": "human", "name": "Alice"}, {"type": "ai", "name": "IA", "level": 0},
+		{"type": "closed", "name": "x"}, {"type": "closed", "name": "x"}],
+		"turn_time": 0.0, "rich": true, "reveal": true, "speed": 1.0, "map": "river", "seed": D.MAP_SEED})
+	var ok := true
+	var tc = null
+	for b in game.buildings:
+		if b.pid == 0 and b.type == "towncenter":
+			tc = b
+	var vills: Array = game.units.filter(func(u): return u.pid == 0 and u.type == "villager")
+	# --- palissade glissée : ligne libre de 7 cases sous l'hôtel de ville
+	var row := -1
+	for dy in range(6, 14):
+		var free := true
+		for dx in range(-2, 5):
+			if not game.can_place("palisade", tc.tx + dx, tc.ty + dy, 0, true):
+				free = false
+		if free:
+			row = tc.ty + dy
+			break
+	ctrl.set_selection(vills)
+	ctrl.start_place("palisade")
+	var a := _to_screen(Vector2(tc.tx - 2 + 0.5, row + 0.5))
+	var b2 := _to_screen(Vector2(tc.tx + 4 + 0.5, row + 0.5))
+	await _mouse_ev(MOUSE_BUTTON_LEFT, a, true)
+	Input.warp_mouse(b2)
+	var m := InputEventMouseMotion.new()
+	m.position = b2
+	m.global_position = b2
+	Input.parse_input_event(m)
+	for i in 3:
+		await get_tree().process_frame
+	await _snap(dir, "f1_wall_drag")
+	await _mouse_ev(MOUSE_BUTTON_LEFT, b2, false)
+	var walls: Array = game.buildings.filter(func(x): return x.type == "palisade" and x.pid == 0)
+	print("palissades posées : ", walls.size(), "  file du villageois 0 : ", vills[0].build_queue.size() + 1)
+	ok = ok and walls.size() == 7
+	for i in 900:
+		game.step(0.05)
+	var built: int = walls.filter(func(x): return x.built).size()
+	print("palissades construites : ", built)
+	await _snap(dir, "f2_wall_built")
+	# --- garnison au clic droit
+	var scout = game.units.filter(func(u): return u.pid == 0 and u.type == "scout")[0]
+	for u in vills:
+		u.stop_all()
+		u.carry = 0.0
+	ctrl.set_selection([scout, vills[0], vills[1]])
+	ctrl.command_at(tc.center, tc)
+	for i in 300:
+		game.step(0.05)
+	print("garnison HDV : ", tc.garrison.size(), " / ", tc.garrison_cap(), "  unités sur la carte : ", game.units.filter(func(u): return u.pid == 0).size())
+	ok = ok and tc.garrison.size() == 2 and scout.garrisoned == null
+	ctrl.set_selection([tc])
+	await _snap(dir, "f3_garrison")
+	# --- sauvegarde / chargement avec garnison
+	save_game("featuretest")
+	load_game("featuretest")
+	for b in game.buildings:
+		if b.pid == 0 and b.type == "towncenter":
+			tc = b
+	print("garnison après chargement : ", tc.garrison.size())
+	ok = ok and tc.garrison.size() == 2
+	# --- libérer la garnison
+	game.eject(tc)
+	game.step(0.05)
+	print("garnison après libération : ", tc.garrison.size(), "  unités sur la carte : ", game.units.filter(func(u): return u.pid == 0).size())
+	ok = ok and tc.garrison.is_empty()
+	# --- cloche : les villageois récoltent, se réfugient puis reprennent
+	vills = game.units.filter(func(u): return u.pid == 0 and u.type == "villager")
+	var wood = game.nearest_resource("tree", tc.center, 40.0, 0, vills[0])
+	for u in vills:
+		u.order_gather(wood)
+	for i in 200:
+		game.step(0.05)
+	print("avant cloche : ", vills.map(func(u): return [u.state, u.target.type if game.alive(u.target) else "-"]))
+	var n_in: int = game.ring_bell(0)
+	print("reprise prévue : ", vills.map(func(u): return u.resume.type if game.alive(u.resume) else "-"))
+	for i in 300:
+		game.step(0.05)
+	print("cloche : ", n_in, " villageois appelés, ", tc.garrison.size(), " à l'abri")
+	ok = ok and tc.garrison.size() == vills.size()
+	ctrl.set_selection([tc])
+	await _snap(dir, "f4_bell")
+	var had_task: int = vills.filter(func(u): return game.alive(u.resume)).size()
+	game.end_bell(0)
+	game.step(0.05)
+	print("après alerte : ", vills.map(func(u): return [u.state, u.target.type if game.alive(u.target) else "-"]))
+	var back: int = vills.filter(func(u): return u.state == "gather" or u.state == "return").size()
+	print("fin d'alerte : ", back, " / ", had_task, " reprennent leur tâche")
+	ok = ok and back == had_task and had_task > 0
+	# --- réensemencement automatique
+	var fx := -1
+	var fy := -1
+	for dy in range(-8, 9):
+		for dx in range(-9, 9):
+			if fx < 0 and game.can_place("farm", tc.tx + dx, tc.ty + dy, 0, true):
+				fx = tc.tx + dx
+				fy = tc.ty + dy
+	var farm = game._make_building("farm", 0, fx, fy, true)
+	farm.amount = 4.0
+	var wood_before: float = game.players[0].res["wood"]
+	vills[0].order_gather(farm)
+	for i in 600:
+		game.step(0.05)
+	var nf = null
+	for b in game.buildings:
+		if b.type == "farm" and b.tx == fx and b.ty == fy and not b.dead:
+			nf = b
+	print("ferme réensemencée : ", nf != null and nf != farm, "  bois dépensé : ", int(wood_before - game.players[0].res["wood"]),
+		"  fermier : ", vills[0].state, " sur ", vills[0].target.type if game.alive(vills[0].target) else "-")
+	ok = ok and nf != null and nf != farm and vills[0].target == nf
+	print("FEATURETEST ", "OK" if ok else "ÉCHEC")
+	toggle_pause()
+	hud.show_saves(false)
+	await _snap(dir, "f5_saves")
 	get_tree().quit()

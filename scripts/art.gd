@@ -1014,3 +1014,23 @@ static func _cmd_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			ci.draw_line(c + Vector2(2, -10) * k, c + Vector2(12, 0) * k, Color(0.35, 0.35, 0.38), 6 * k)
 		"idle":
 			res_icon(ci, "pop", c, s * 0.7)
+		"bell":
+			poly(ci, [c + Vector2(-12, 8) * k, c + Vector2(-9, 4) * k, c + Vector2(-8, -6) * k, c + Vector2(-4, -11) * k, c + Vector2(4, -11) * k, c + Vector2(8, -6) * k, c + Vector2(9, 4) * k, c + Vector2(12, 8) * k], Color(0.85, 0.65, 0.2))
+			poly(ci, [c + Vector2(-6, -6) * k, c + Vector2(-3, -9) * k, c + Vector2(-2, 4) * k, c + Vector2(-6, 4) * k], Color(1.0, 0.88, 0.45), false)
+			ci.draw_circle(c + Vector2(0, 11) * k, 3 * k, Color(0.55, 0.4, 0.12))
+			ci.draw_line(c + Vector2(0, -11) * k, c + Vector2(0, -15) * k, WOOD, 3 * k)
+		"bell_off":
+			_cmd_icon(ci, "bell", c, s)
+			ci.draw_line(c + Vector2(-14, -14) * k, c + Vector2(14, 14) * k, Color(0.2, 0.75, 0.3), 4 * k)
+		"ungarrison":
+			poly(ci, [c + Vector2(-14, 14) * k, c + Vector2(-14, -8) * k, c + Vector2(-6, -14) * k, c + Vector2(2, -8) * k, c + Vector2(2, 14) * k], Color(0.62, 0.6, 0.58))
+			poly(ci, [c + Vector2(-9, 14) * k, c + Vector2(-9, 2) * k, c + Vector2(-3, 2) * k, c + Vector2(-3, 14) * k], Color(0.25, 0.18, 0.1))
+			poly(ci, [c + Vector2(2, 0) * k, c + Vector2(10, -7) * k, c + Vector2(10, -3) * k, c + Vector2(17, -3) * k, c + Vector2(17, 3) * k, c + Vector2(10, 3) * k, c + Vector2(10, 7) * k], Color(0.9, 0.8, 0.5))
+		"reseed", "reseed_off":
+			poly(ci, [c + Vector2(-16, 4) * k, c + Vector2(0, -6) * k, c + Vector2(16, 4) * k, c + Vector2(0, 14) * k], Color(0.62, 0.48, 0.25))
+			for i in 3:
+				var o := c + Vector2(-6 + i * 6, 3 - absf(i - 1) * 2.0) * k
+				ci.draw_line(o, o + Vector2(0, -12) * k, Color(0.45, 0.75, 0.25), 2 * k)
+				ellipse(ci, o + Vector2(0, -12) * k, 2.2 * k, 3.4 * k, Color(0.95, 0.82, 0.35))
+			if id == "reseed_off":
+				ci.draw_line(c + Vector2(-14, -14) * k, c + Vector2(14, 14) * k, Color(0.85, 0.2, 0.15), 4 * k)

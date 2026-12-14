@@ -9,6 +9,7 @@ const InfoPanel = preload("res://scripts/ui/info_panel.gd")
 const Minimap = preload("res://scripts/ui/minimap.gd")
 const IconRect = preload("res://scripts/ui/icon_rect.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const SavePanel = preload("res://scripts/ui/save_panel.gd")
 
 var game
 var main
@@ -232,7 +233,8 @@ func _build_pause() -> void:
 	pause_menu = _overlay(0.7)
 	var vb := _center_panel(pause_menu, 380)
 	vb.add_child(_title(L.t("Pause"), 32))
-	for item in [[L.t("Reprendre"), func(): main.toggle_pause()], [L.t("Commandes"), func(): toggle_help()],
+	for item in [[L.t("Reprendre"), func(): main.toggle_pause()], [L.t("Sauvegarder"), func(): show_saves(true)],
+			[L.t("Charger"), func(): show_saves(false)], [L.t("Commandes"), func(): toggle_help()],
 			[L.t("Quitter vers le menu"), func(): main.show_menu()], [L.t("Quitter le jeu"), func(): main.get_tree().quit()]]:
 		var b := _button(item[0], item[1])
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -267,7 +269,7 @@ func _build_help() -> void:
 	vb.add_child(_title(L.t("Commandes"), 28))
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", 15)
-	l.text = L.t("@help_game")
+	l.text = L.t("@help_game") + "\n\n" + L.t("@help_more")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(860, 0)
 	vb.add_child(l)
@@ -394,9 +396,22 @@ func _build_commands() -> Array:
 			for t in b.st.get("research", []):
 				if pl.techs.has(t):
 					continue
-				if j < 14:
+				if j < 12:
 					list[j] = _tcmd(b, t)
 					j += 1
+			if b.type == "towncenter":
+				if pl.bell:
+					list[12] = {"icon": ["cmd", "bell_off"], "name": L.t("Fin de l'alerte"), "desc": L.t("Les villageois sortent et reprennent leur travail."), "act": _act_bell.bind(false)}
+				else:
+					list[12] = {"icon": ["cmd", "bell"], "name": L.t("Sonner la cloche"), "desc": L.t("Les villageois proches se réfugient dans l'hôtel de ville, les tours et le château."), "act": _act_bell.bind(true)}
+			if b.type == "mill":
+				var on: bool = pl.auto_reseed
+				list[12] = {"icon": ["cmd", "reseed" if on else "reseed_off"],
+					"name": L.t("Réensemencement auto : activé") if on else L.t("Réensemencement auto : désactivé"),
+					"desc": L.t("Une ferme épuisée est automatiquement replantée (60 bois) et son fermier reprend le travail."),
+					"act": func(): pl.auto_reseed = not pl.auto_reseed}
+			if not b.garrison.is_empty():
+				list[13] = {"icon": ["cmd", "ungarrison"], "name": L.t("Libérer la garnison"), "desc": L.t("Faire sortir toutes les unités abritées."), "act": _act_ungarrison.bind(b)}
 		list[14] = {"icon": ["cmd", "delete"], "name": L.t("Supprimer le bâtiment"), "desc": L.t("Les fondations non commencées sont remboursées."), "act": func(): ctrl.delete_selected()}
 	return list
 
@@ -421,6 +436,23 @@ func _tcmd(b, t: String) -> Dictionary:
 	var def: Dictionary = D.TECHS[t]
 	return {"icon": ["tech", t], "name": L.t(def["name"]), "cost": def["cost"], "desc": L.t(def["desc"]) + "\n" + L.t("Durée : %d s") % int(def["time"]),
 		"check": game.tech_error.bind(b, t), "act": _act_tech.bind(b, t)}
+
+
+func _act_bell(on: bool) -> void:
+	if on:
+		var cnt: int = game.ring_bell(game.viewer)
+		show_msg(L.t("La cloche sonne : %d villageois se mettent à l'abri") % cnt, Color(1, 0.8, 0.4))
+		main.sfx.play("alert")
+	else:
+		game.end_bell(game.viewer)
+		show_msg(L.t("Fin de l'alerte : retour au travail"), Color(0.8, 0.95, 0.7))
+		main.sfx.play("click")
+
+
+func _act_ungarrison(b) -> void:
+	var cnt: int = game.eject(b)
+	show_msg(L.t("%d unité(s) quittent la garnison") % cnt, Color(0.8, 0.9, 1))
+	main.sfx.play("click")
 
 
 func _act_stop() -> void:
@@ -551,6 +583,12 @@ func show_pause(v: bool) -> void:
 	pause_menu.visible = v
 	if not v:
 		help_panel.visible = false
+
+
+func show_saves(saving: bool) -> void:
+	var p = SavePanel.new()
+	root.add_child(p)
+	p.build(main, saving)
 
 
 func toggle_help() -> void:

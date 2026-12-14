@@ -9,12 +9,11 @@ const BuildingScript = preload("res://scripts/building.gd")
 const ResScript = preload("res://scripts/resource_node.gd")
 const Layers = preload("res://scripts/layers.gd")
 const AIScript = preload("res://scripts/ai.gd")
+const SaveGame = preload("res://scripts/save_game.gd")
 const TERRAIN_SHADER = preload("res://shaders/terrain.gdshader")
 
 signal notify(pid: int, text: String, color: Color)
 signal game_over(winner: int)
-
-const MAP_SEED := 4242
 
 
 class Player:
@@ -45,6 +44,8 @@ class Player:
 	var ai = null
 	var last_alert := -100.0
 	var alert_pos = null
+	var bell := false
+	var auto_reseed := true
 
 
 var settings := {}
@@ -73,6 +74,8 @@ var over := false
 var sfx = null
 var _dirty := false
 var _los_cache := {}
+var _pending_in: Array = []
+var _pending_out: Array = []
 
 var terrain_sprite: Sprite2D
 var ground: Node2D
@@ -85,10 +88,10 @@ var fog_tex: ImageTexture
 var fog_data := PackedByteArray()
 
 
-func setup(s: Dictionary) -> void:
+func setup(s: Dictionary, save := {}) -> void:
 	settings = s
 	reveal = s.get("reveal", false)
-	var md := MapGen.generate(MAP_SEED)
+	var md := MapGen.generate(str(s.get("map", "valley")), int(s.get("seed", D.MAP_SEED)))
 	terrain = md["terrain"]
 	occ.resize(n * n)
 	foot.resize(n * n)
@@ -172,6 +175,11 @@ func setup(s: Dictionary) -> void:
 			humans.append(slot)
 	sandbox = active.size() == 1
 
+	if not save.is_empty():
+		SaveGame.restore(self, save)
+		_finish_setup()
+		return
+
 	# Ressources
 	var res_map: Dictionary = md["res"]
 	for idx in res_map:
@@ -194,13 +202,16 @@ func setup(s: Dictionary) -> void:
 		players[slot].cam = D.iso(tc.center)
 		if players[slot].is_ai:
 			players[slot].ai = AIScript.new(self, slot, int(s["players"][slot].get("level", s.get("ai_level", 2))))
+	viewer = humans[0] if humans.size() > 0 else active[0]
+	_finish_setup()
 
+
+func _finish_setup() -> void:
 	_build_terrain_texture()
 	fog_img = Image.create(n, n, false, Image.FORMAT_LA8)
 	fog_data.resize(n * n * 2)
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	fog_sprite.texture = fog_tex
-	viewer = humans[0] if humans.size() > 0 else active[0]
 	_recount_pop()
 	update_fog()
 
@@ -242,6 +253,18 @@ func _register(e) -> void:
 	e.id = next_id
 	next_id += 1
 	ents[e.id] = e
+
+
+## Enregistre une entité avec un identifiant imposé (chargement d'une sauvegarde).
+func register_with_id(e, id: int) -> void:
+	e.id = id
+	ents[id] = e
+	next_id = maxi(next_id, id + 1)
+
+
+## Unité sélectionnable/commandable : vivante et sur la carte (pas en garnison).
+func selectable(e) -> bool:
+	return alive(e) and (e.kind != "unit" or e.garrisoned == null)
 
 
 func passable(x: int, y: int) -> bool:
@@ -904,8 +927,8 @@ func kill(t, killer: int) -> void:
 				if t.type != "palisade":
 					notify.emit(t.pid, L.t("%s détruit(e) !") % D.ent_name(t), Color(1, 0.45, 0.35))
 				_sfx("collapse", t.center)
-			elif t.type == "farm" and t.built:
-				notify.emit(t.pid, L.t("Une ferme est épuisée"), Color(0.95, 0.85, 0.6))
+			if not t.garrison.is_empty():
+				eject(t)
 		"resource":
 			_clear_block(t)
 	ents.erase(t.id)
@@ -913,8 +936,173 @@ func kill(t, killer: int) -> void:
 	t.queue_free()
 
 
-func deplete(r) -> void:
+## Ressource ou ferme épuisée. Une ferme est automatiquement réensemencée (60 bois)
+## si le joueur en a les moyens : le fermier reconstruit puis reprend le travail.
+func deplete(r, by = null) -> void:
+	if r.kind == "building" and r.type == "farm":
+		var pl = players[r.pid]
+		var tx: int = r.tx
+		var ty: int = r.ty
+		var pid: int = r.pid
+		kill(r, -1)
+		if pl.auto_reseed and can_afford(pl, pl.bstats["farm"]["cost"]):
+			var nf = place_foundation("farm", pid, tx, ty)
+			if by != null and alive(by) and by.type == "villager":
+				by.order_build(nf)
+		elif pl.auto_reseed:
+			notify.emit(pid, L.t("Une ferme est épuisée : pas assez de bois pour la réensemencer"), Color(0.95, 0.85, 0.6))
+		else:
+			notify.emit(pid, L.t("Une ferme est épuisée"), Color(0.95, 0.85, 0.6))
+		return
 	kill(r, -1)
+
+
+# ------------------------------------------------------------------ garnison
+
+func garrison_load(b, exclude = null) -> int:
+	var used: int = b.garrison.size()
+	for pr in _pending_in:
+		if pr[1] == b and pr[0] != exclude:
+			used += 1
+	for u in units:
+		if u != exclude and not u.dead and u.state == "garrison" and u.target == b:
+			used += 1
+	return used
+
+
+func can_garrison(u, b) -> bool:
+	if not alive(b) or b.kind != "building" or b.pid != u.pid or not b.built:
+		return false
+	if b.garrison_cap() <= 0:
+		return false
+	var cls: Array = u.st["cls"]
+	if "siege" in cls:
+		return false
+	if "cavalry" in cls and b.type != "castle":
+		return false
+	return garrison_load(b, u) < b.garrison_cap()
+
+
+func garrison_enter(u, b) -> void:
+	if u.garrisoned != null or u.state == "garrisoned":
+		return
+	if not can_garrison(u, b):
+		u.state = "idle"
+		u.target = null
+		return
+	u.state = "garrisoned"
+	_pending_in.append([u, b])
+
+
+## Applique les entrées/sorties de garnison hors des boucles de simulation.
+func flush_garrison() -> void:
+	for pr in _pending_in:
+		var u = pr[0]
+		var b = pr[1]
+		if u.dead:
+			continue
+		if not alive(b):
+			u.state = "idle"
+			u.target = null
+			continue
+		units.erase(u)
+		if u.get_parent() == world:
+			world.remove_child(u)
+		b.garrison.append(u)
+		u.garrisoned = b
+		u.target = null
+		u.path = PackedVector2Array()
+		u.pi_ = 0
+		u.p = b.center
+		for pid in active:
+			players[pid].selection.erase(u)
+		u.set_selected(false)
+	_pending_in.clear()
+	for u in _pending_out:
+		if not u in units:
+			units.append(u)
+		if u.get_parent() == null:
+			world.add_child(u)
+	_pending_out.clear()
+
+
+## Fait sortir la garnison. only_villagers : seulement les villageois ;
+## resume_tasks : ils reprennent la tâche qu'ils avaient avant la cloche.
+func eject(b, only_villagers := false, resume_tasks := false) -> int:
+	var keep := []
+	var out := 0
+	for u in b.garrison:
+		if only_villagers and u.type != "villager":
+			keep.append(u)
+			continue
+		var prefer: Vector2 = b.center + Vector2(b.size, b.size)
+		if b.rally is Vector2:
+			prefer = b.rally
+		u.p = free_tile_near(b.tx, b.ty, b.size, prefer + Vector2(randf() - 0.5, randf() - 0.5))
+		u.position = D.iso(u.p)
+		u.garrisoned = null
+		u.state = "idle"
+		u.target = null
+		_pending_out.append(u)
+		out += 1
+		var r = u.resume
+		u.resume = null
+		if resume_tasks and r != null and alive(r):
+			if r.kind == "resource" or (r.kind == "building" and r.type == "farm" and r.built):
+				u.order_gather(r)
+			elif r.kind == "building" and not r.built:
+				u.order_build(r)
+		elif b.rally is Vector2 and not resume_tasks:
+			u.order_move(b.rally)
+	b.garrison = keep
+	return out
+
+
+## Cloche de l'hôtel de ville : les villageois proches se mettent à l'abri.
+func ring_bell(pid: int) -> int:
+	var pl = players[pid]
+	pl.bell = true
+	var count := 0
+	for u in units:
+		if u.dead or u.pid != pid or u.type != "villager" or u.state == "garrisoned" or u.state == "garrison":
+			continue
+		var best = null
+		var bd := 30.0
+		for b in buildings:
+			if b.dead or b.pid != pid or b.garrison_cap() <= 0:
+				continue
+			var d := rect_dist(b, u.p)
+			if d < bd and can_garrison(u, b):
+				bd = d
+				best = b
+		if best == null:
+			continue
+		var task = u.target if (u.state == "gather" or u.state == "build" or u.state == "return") else null
+		if u.state == "return" and alive(u.target) == false:
+			task = null
+		u.resume = task if alive(task) else null
+		u.order_garrison(best)
+		count += 1
+	return count
+
+
+func end_bell(pid: int) -> int:
+	players[pid].bell = false
+	var count := 0
+	for b in buildings:
+		if not b.dead and b.pid == pid and not b.garrison.is_empty():
+			count += eject(b, true, true)
+	for u in units:
+		if not u.dead and u.pid == pid and u.state == "garrison" and u.type == "villager":
+			var r = u.resume
+			u.resume = null
+			u.stop_all()
+			if alive(r):
+				if r.kind == "building" and not r.built:
+					u.order_build(r)
+				else:
+					u.order_gather(r)
+	return count
 
 
 # ------------------------------------------------------------------ boucle
@@ -923,6 +1111,7 @@ func step(dt: float) -> void:
 	if over and not sandbox:
 		pass
 	time += dt
+	flush_garrison()
 	_recount_pop()
 	for u in units:
 		if not u.dead:
@@ -940,6 +1129,7 @@ func step(dt: float) -> void:
 		for e in effects:
 			e["t"] += dt
 		effects = effects.filter(func(e): return e["t"] < (2.0 if e["type"] == "dust" else (25.0 if e["type"] == "corpse" else 40.0)))
+	flush_garrison()
 	if _dirty:
 		_dirty = false
 		units = units.filter(func(e): return not e.dead)
@@ -971,6 +1161,7 @@ func _recount_pop() -> void:
 		var pl = players[b.pid]
 		if b.built:
 			pl.pop_cap += int(b.st.get("pop", 0))
+		pl.pop += b.garrison.size()
 		if not b.queue.is_empty() and b.queue[0]["kind"] == "unit" and b.queue[0]["started"]:
 			pl.pop += 1
 	for pid in active:

@@ -147,6 +147,10 @@ func _building(b, x: float, y: float) -> void:
 		info.append(L.t("Attaque %d, portée %d") % [int(b.st["atk"]), int(b.st["range"])])
 	if b.type == "farm":
 		info.append(L.t("Nourriture : %d / %d") % [int(b.amount), int(b.max_amount)])
+	if b.garrison_cap() > 0:
+		info.append(L.t("Garnison : %d / %d") % [b.garrison.size(), b.garrison_cap()])
+	if b.type == "mill" and own:
+		info.append(L.t("Réensemencement auto : activé") if g.players[b.pid].auto_reseed else L.t("Réensemencement auto : désactivé"))
 	_wrap(Vector2(x, y), "   •   ".join(info), 14, DIM)
 	y += 24
 	if not own:

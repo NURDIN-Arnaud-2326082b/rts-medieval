@@ -24,6 +24,9 @@ var hover = null
 var last_group_key := -1
 var last_group_t := 0.0
 var idle_idx := 0
+## Tracé de palissade en glisser-déposer : case de départ (null si pas de tracé).
+var wall_start = null
+const WALL_MAX := 40
 
 
 func _ready() -> void:
@@ -42,7 +45,7 @@ func viewer_pl():
 
 func sel() -> Array:
 	var pl = viewer_pl()
-	pl.selection = pl.selection.filter(func(e): return game.alive(e))
+	pl.selection = pl.selection.filter(func(e): return game.selectable(e))
 	return pl.selection
 
 
@@ -55,7 +58,7 @@ func set_selection(list: Array) -> void:
 	for e in pl.selection:
 		if game.alive(e):
 			e.set_selected(false)
-	pl.selection = list.filter(func(e): return game.alive(e))
+	pl.selection = list.filter(func(e): return game.selectable(e))
 	for e in pl.selection:
 		e.set_selected(true, game.sel_color_for(e))
 	hud.on_selection_changed()
@@ -117,8 +120,10 @@ func _process(dt: float) -> void:
 			ghost.ghost_origin = o
 			ghost.ghost_ok = game.can_place(place_type, o.x, o.y, game.viewer, true)
 			ghost.ghost_color = viewer_pl().color
+			ghost.ghost_tiles = _wall_preview(wall_start, o) if wall_start != null else []
 		else:
 			ghost.ghost_type = ""
+			ghost.ghost_tiles = []
 	queue_redraw()
 
 
@@ -164,6 +169,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if game == null:
 		return
 	if ev is InputEventKey and ev.pressed and not ev.echo:
+		if ev.keycode == KEY_F5 and main.state == "playing":
+			main.quick_save()
+			get_viewport().set_input_as_handled()
+			return
+		if ev.keycode == KEY_F9 and (main.state == "playing" or main.state == "paused"):
+			main.quick_load()
+			get_viewport().set_input_as_handled()
+			return
 		if ev.keycode == KEY_ESCAPE or ev.keycode == KEY_F10:
 			if main.state == "paused":
 				main.toggle_pause()
@@ -176,6 +189,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		match ev.button_index:
 			MOUSE_BUTTON_LEFT:
 				if ev.pressed:
+					if place_type == "palisade":
+						wall_start = _ghost_origin(wp)
+						return
 					if place_type != "":
 						_try_place(wp, ev.shift_pressed)
 						return
@@ -189,6 +205,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 					dragging = false
 					press_double = ev.double_click
 				else:
+					if wall_start != null:
+						if place_type == "palisade":
+							_place_wall(wall_start, _ghost_origin(wp), ev.shift_pressed)
+						wall_start = null
+						return
 					if drag_start == null:
 						return
 					if dragging:
@@ -224,6 +245,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 func cancel_modes() -> void:
 	place_type = ""
 	amove_mode = false
+	wall_start = null
 
 
 func start_place(type: String) -> void:
@@ -261,7 +283,7 @@ func _key(ev: InputEventKey) -> void:
 			hud.show_msg(L.t("Groupe %d créé (%d unités)") % [d, pl.groups[d].size()], Color(0.8, 0.9, 1))
 		else:
 			var g: Array = pl.groups.get(d, [])
-			g = g.filter(func(e): return game.alive(e))
+			g = g.filter(func(e): return game.selectable(e))
 			if g.is_empty():
 				return
 			set_selection(g)
@@ -407,7 +429,14 @@ func command_at(tile: Vector2, target, shift := false) -> void:
 		return
 	if target != null and target.kind == "building" and target.pid == game.viewer:
 		var others2 := []
+		var into := 0
 		for u in us:
+			# garnison : soldats toujours, villageois seulement les mains vides et bâtiment intact
+			var vill_ok: bool = u.type != "villager" or (u.carry < 0.5 and target.built and target.hp >= target.max_hp())
+			if target.garrison_cap() > 0 and vill_ok and game.can_garrison(u, target):
+				u.order_garrison(target)
+				into += 1
+				continue
 			if u.type != "villager":
 				others2.append(u)
 				continue
@@ -424,6 +453,8 @@ func command_at(tile: Vector2, target, shift := false) -> void:
 				u.order_move(game.adjacent_point(target, u.p))
 		if not others2.is_empty():
 			_group_move(others2, game.adjacent_point(target, others2[0].p), false)
+		if into > 0:
+			hud.show_msg(L.t("%d unité(s) entrent en garnison") % into, Color(0.8, 0.9, 1))
 		_marker(target.p, Color(0.5, 1, 0.5))
 		return
 	_group_move(us, tile, false)
@@ -482,6 +513,87 @@ func _try_place(wp: Vector2, shift: bool) -> void:
 				u.queue_build(b)
 			else:
 				u.order_build(b)
+	main.sfx.play("place")
+	if not shift:
+		place_type = ""
+
+
+## Ligne de cases 4-connexe de a à b (les palissades doivent se toucher par un côté).
+func wall_line(a: Vector2i, b: Vector2i) -> Array:
+	var out := [a]
+	var c := a
+	var dx := b.x - a.x
+	var dy := b.y - a.y
+	var sx := signi(dx)
+	var sy := signi(dy)
+	while c != b and out.size() < WALL_MAX:
+		var ex := absf(float(c.x + sx - a.x) * dy - float(c.y - a.y) * dx)
+		var ey := absf(float(c.x - a.x) * dy - float(c.y + sy - a.y) * dx)
+		if c.x != b.x and (c.y == b.y or ex <= ey):
+			c.x += sx
+		else:
+			c.y += sy
+		out.append(c)
+	return out
+
+
+func _wall_preview(a: Vector2i, b: Vector2i) -> Array:
+	var pl = viewer_pl()
+	var cost: Dictionary = pl.bstats["palisade"]["cost"]
+	var budget: Dictionary = pl.res.duplicate()
+	var out := []
+	for t in wall_line(a, b):
+		var ok: bool = game.can_place("palisade", t.x, t.y, game.viewer, true)
+		var state := 0
+		if ok:
+			state = 1
+			for k in cost:
+				budget[k] -= cost[k]
+				if budget[k] < 0.0:
+					state = 2
+		out.append([t, state])
+	return out
+
+
+func _place_wall(a: Vector2i, b: Vector2i, shift: bool) -> void:
+	var err: String = game.build_error(game.viewer, "palisade")
+	if err != "":
+		hud.show_msg(err, Color(1, 0.5, 0.4))
+		main.sfx.play("error")
+		return
+	var pl = viewer_pl()
+	var placed := []
+	for t in wall_line(a, b):
+		if not game.can_place("palisade", t.x, t.y, game.viewer, true):
+			continue
+		if not game.can_afford(pl, pl.bstats["palisade"]["cost"]):
+			hud.show_msg(L.t("Ressources insuffisantes"), Color(1, 0.5, 0.4))
+			break
+		placed.append(game.place_foundation("palisade", game.viewer, t.x, t.y))
+	if placed.is_empty():
+		hud.show_msg(L.t("Emplacement invalide"), Color(1, 0.5, 0.4))
+		main.sfx.play("error")
+		return
+	var vills := own_units().filter(func(u): return u.type == "villager")
+	# chaque villageois commence par le segment le plus proche, puis suit la ligne
+	for u in vills:
+		var start := 0
+		var bd := INF
+		for i in placed.size():
+			var d: float = u.p.distance_to(placed[i].center)
+			if d < bd:
+				bd = d
+				start = i
+		var order := []
+		for i in placed.size():
+			order.append(placed[(start + i) % placed.size()])
+		if shift and u.state == "build":
+			for f in order:
+				u.queue_build(f)
+		else:
+			u.order_build(order[0])
+			for j in range(1, order.size()):
+				u.queue_build(order[j])
 	main.sfx.play("place")
 	if not shift:
 		place_type = ""

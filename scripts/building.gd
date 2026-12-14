@@ -30,6 +30,8 @@ var color := Color.WHITE
 var anim_t := 0.0
 var redraw_t := 0.0
 var last_key := ""
+## Unités abritées (garnison) : elles quittent la carte et ajoutent des flèches.
+var garrison: Array = []
 
 
 func setup(g, t: String, owner_pid: int, x: int, y: int, is_built: bool) -> void:
@@ -57,6 +59,10 @@ func max_hp() -> float:
 	return st["hp"]
 
 
+func garrison_cap() -> int:
+	return int(st.get("garrison", 0)) if built else 0
+
+
 var p: Vector2:
 	get:
 		return center
@@ -80,6 +86,9 @@ func tick(dt: float) -> void:
 	_production(dt)
 	if st.get("atk", 0.0) > 0.0:
 		_defend(dt)
+	# les unités abritées se soignent
+	for u in garrison:
+		u.hp = minf(u.max_hp(), u.hp + 1.5 * dt)
 
 
 func _production(dt: float) -> void:
@@ -115,7 +124,11 @@ func _defend(dt: float) -> void:
 		cd = 0.3
 		return
 	cd = st["rof"]
-	for i in int(st.get("arrows", 1)):
+	var extra := 0
+	for u in garrison:
+		if u.type == "villager" or "infantry" in u.st["cls"] or "archer" in u.st["cls"]:
+			extra += 1
+	for i in int(st.get("arrows", 1)) + extra:
 		game.fire(self, e)
 
 

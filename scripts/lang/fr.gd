@@ -39,4 +39,8 @@ Q…B : grille de commandes  •  Ctrl+1..9 : groupes  •  « . » : villageois
 H : hôtel de ville  •  Entrée : fin du tour  •  Échap : pause  •  F1 : aide
 
 (cliquez pour fermer)""",
+	"@help_more": """Garnison, murs et sauvegardes
+  Clic droit sur une tour, un château ou l'hôtel de ville : mettre en garnison (soin + flèches en plus)
+  Palissades : maintenir le clic gauche et glisser pour tracer un mur  •  Hôtel de ville : cloche d'alerte
+  Moulin : réensemencement automatique des fermes  •  F5 : sauvegarde rapide  •  F9 : chargement rapide""",
 }

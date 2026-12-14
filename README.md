@@ -14,11 +14,21 @@ Dans le menu principal, configurez jusqu'à 4 joueurs (Humain / IA d'un niveau a
 - **2 à 4 humains (hot-seat)** : chacun joue à son tour sur le même ordinateur. Le temps de jeu ne s'écoule que pendant un tour (30 s à 120 s, ou illimité). Entre deux tours, un écran neutre masque la carte et affiche un rapport (attaques subies, pertes).
 - **1 humain seul** : mode bac à sable.
 
-Options : ressources de départ, brouillard de guerre ou carte révélée, vitesse du jeu.
+Options : carte, ressources de départ, brouillard de guerre ou carte révélée, vitesse du jeu.
+
+**Sauvegarde** : Échap → *Sauvegarder* / *Charger* (5 emplacements + sauvegarde rapide), **F5** sauvegarde rapide, **F9** chargement rapide, ou *Charger une partie* depuis le menu principal. Les fichiers sont dans `user://saves/` (sous Windows : `%APPDATA%\Godot\app_userdata\<projet>\saves`).
 
 ## Contenu
 
-- **Carte unique** « Vallée des Quatre Couronnes » (96×96) : lac central, étangs, forêts, quatre positions de départ symétriques avec baies, or et pierre.
+- **4 cartes** (96×96, quatre positions de départ avec baies, or et pierre), ou **Carte aléatoire** (type et disposition tirés au hasard) :
+  - *Vallée des Quatre Couronnes* : lac central, étangs, forêts éparses, or autour du lac.
+  - *Plaines Dorées* : terrain ouvert, peu de bois, beaucoup d'or au centre — parties rapides.
+  - *Bois Profonds* : forêt dense percée de chemins — bases faciles à défendre, parties longues.
+  - *Les Deux Rives* : une rivière coupe la carte, trois gués pour la traverser.
+- **Garnison** : hôtel de ville (10), tour (5) et château (20) abritent villageois et fantassins (la cavalerie seulement au château, jamais les engins de siège). Les unités abritées se soignent et chaque villageois, fantassin ou archer ajoute une flèche aux tirs du bâtiment.
+- **Cloche** de l'hôtel de ville : les villageois proches se réfugient dans les bâtiments ; *Fin de l'alerte* les renvoie à leur tâche.
+- **Réensemencement automatique** : une ferme épuisée est replantée (60 bois) et son fermier reprend le travail ; activable/désactivable depuis le moulin.
+- **Palissades en glisser-déposer** : maintenir le clic gauche et tirer pour tracer un mur (jusqu'à 40 segments), les villageois sélectionnés les construisent à la suite.
 - **Ressources** : nourriture (baies, fermes), bois, or, pierre.
 - **3 âges** : Âge sombre → Âge féodal → Âge des châteaux.
 - **Bâtiments** : hôtel de ville, maison, moulin, camps de bûcherons et de mineurs, ferme, caserne, camp de tir à l'arc, écurie, forge, palissade, tour de guet, atelier de siège, château.
@@ -51,6 +61,9 @@ Sur des parties tests de 20 minutes entre IA : ~20 villageois pour Débutant, ~2
 | Déplacer, récolter, attaquer, construire, réparer, ralliement | Clic droit |
 | Grille de commandes | Q W E R T / A S D F G / Z X C V B |
 | Poser plusieurs bâtiments | Maj en cliquant |
+| Tracer une palissade | Glisser avec le clic gauche |
+| Mettre en garnison | Clic droit sur un hôtel de ville, une tour ou un château |
+| Sauvegarde / chargement rapide | F5 / F9 |
 | Former 5 unités | Maj + clic sur le bouton |
 | Groupes | Ctrl + 1..9 pour créer, 1..9 pour rappeler (deux fois : centrer) |
 | Caméra | Flèches, bords de l'écran, clic molette maintenu |
@@ -87,7 +100,8 @@ Aucun asset externe n'est utilisé. Tous les visuels (terrain via shader, unité
 scenes/main.tscn          Scène d'entrée
 scripts/main.gd           Menu ↔ partie, gestion des tours hot-seat, pause, tests automatiques
 scripts/data.gd           Données : unités, bâtiments, technologies, équilibrage
-scripts/map_gen.gd        Génération de la carte (graine fixe → carte unique)
+scripts/map_gen.gd        Génération des 4 cartes (graine fixe, ou aléatoire)
+scripts/save_game.gd      Sauvegarde / chargement (entités, références, IA, brouillard)
 scripts/game.gd           Simulation : entités, pathfinding (AStarGrid2D), combat, brouillard, victoire
 scripts/unit.gd           Unités (machine à états : déplacement, récolte, construction, combat)
 scripts/building.gd       Bâtiments (production, recherche, tirs défensifs)
@@ -108,6 +122,9 @@ Les arguments se passent après `--` en ligne de commande :
 godot --headless --path . -- --autotest --until=900      # 3 IA jouent 15 min de jeu, rapport chaque minute
 godot --path . -- --autotest --shots=<dossier>           # idem avec captures d'écran
 godot --headless --path . -- --autotest --ailevels=0,2,4  # niveaux des 3 IA (0 = débutant … 4 = expert)
+godot --headless --path . -- --autotest --map=river       # carte : valley, plains, forest, river
+godot --headless --path . -- --autotest --savetest        # à 5 min : sauvegarde, rechargement et comparaison
+godot --path . -- --featuretest=<dossier>                # palissade glissée, garnison, cloche, réensemencement, sauvegarde
 godot --path . -- --uitest=<dossier>                     # parcours d'interface simulé + captures
 godot --path . -- --menushot=<fichier.png>               # capture du menu
 godot --path . -- --lang=ja ...                          # forcer une langue (sans l'enregistrer)

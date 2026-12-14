@@ -4,6 +4,8 @@ extends Control
 const D = preload("res://scripts/data.gd")
 const L = preload("res://scripts/i18n.gd")
 const Art = preload("res://scripts/art.gd")
+const SavePanel = preload("res://scripts/ui/save_panel.gd")
+const SaveGame = preload("res://scripts/save_game.gd")
 
 var main
 var rows: Array = []
@@ -11,6 +13,8 @@ var turn_opt: OptionButton
 var res_opt: OptionButton
 var fog_opt: OptionButton
 var speed_opt: OptionButton
+var map_opt: OptionButton
+var map_desc: Label
 var lang_opt: OptionButton
 var err_label: Label
 var help: Control
@@ -63,7 +67,7 @@ func _ready() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 	var h := Label.new()
-	h.text = L.t("Nouvelle partie — Vallée des Quatre Couronnes")
+	h.text = L.t("Nouvelle partie")
 	h.add_theme_font_size_override("font_size", 22)
 	h.add_theme_color_override("font_color", Color(0.95, 0.8, 0.45))
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -105,12 +109,27 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
+	var map_items := []
+	for m in D.MAPS:
+		map_items.append(m[1])
+	map_items.append("Carte aléatoire")
+	map_opt = _opt(grid, "Carte", map_items, 0)
+	for i in D.MAPS.size():
+		map_opt.set_item_tooltip(i, L.t(D.MAPS[i][2]))
+	map_opt.set_item_tooltip(D.MAPS.size(), L.t("Type de carte et disposition tirés au hasard."))
+	map_opt.item_selected.connect(func(_x): _update_map_desc())
 	turn_opt = _opt(grid, "Durée d'un tour (joueurs humains)", ["30 s", "45 s", "60 s", "90 s", "120 s", "Illimitée"], 2)
 	res_opt = _opt(grid, "Ressources de départ", ["Standard", "Abondantes"], 0)
 	fog_opt = _opt(grid, "Exploration", ["Brouillard de guerre", "Carte révélée"], 0)
 	speed_opt = _opt(grid, "Vitesse du jeu", ["Normale", "Rapide (x1,5)", "Très rapide (x2)"], 0)
 	if main.saved_setup.size() > 0:
 		_restore(main.saved_setup)
+	map_desc = Label.new()
+	map_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_desc.add_theme_font_size_override("font_size", 14)
+	map_desc.add_theme_color_override("font_color", Color(0.92, 0.85, 0.65))
+	vb.add_child(map_desc)
+	_update_map_desc()
 
 	var note := Label.new()
 	note.text = L.t("Plusieurs humains : chacun joue à son tour sur cet ordinateur (le temps ne s'écoule que pendant les tours).")
@@ -133,6 +152,11 @@ func _ready() -> void:
 	start.add_theme_font_size_override("font_size", 20)
 	start.pressed.connect(_start)
 	bh.add_child(start)
+	var lb := Button.new()
+	lb.text = L.t("Charger une partie")
+	lb.custom_minimum_size = Vector2(200, 48)
+	lb.pressed.connect(_show_load)
+	bh.add_child(lb)
 	var hb2 := Button.new()
 	hb2.text = L.t("Commandes")
 	hb2.custom_minimum_size = Vector2(160, 48)
@@ -187,7 +211,7 @@ func _snapshot() -> Dictionary:
 		var nm: String = rows[i][0].text.strip_edges()
 		names.append("" if nm == _pname(i + 1) else nm)
 		types.append(rows[i][1].selected)
-	return {"names": names, "types": types, "opts": [turn_opt.selected, res_opt.selected, fog_opt.selected, speed_opt.selected]}
+	return {"names": names, "types": types, "opts": [map_opt.selected, turn_opt.selected, res_opt.selected, fog_opt.selected, speed_opt.selected]}
 
 
 func _restore(d: Dictionary) -> void:
@@ -196,11 +220,22 @@ func _restore(d: Dictionary) -> void:
 			rows[i][0].text = d["names"][i]
 		rows[i][1].select(d["types"][i])
 	var opts: Array = d["opts"]
-	var obs := [turn_opt, res_opt, fog_opt, speed_opt]
+	var obs := [map_opt, turn_opt, res_opt, fog_opt, speed_opt]
 	if opts.size() != obs.size():
 		return
 	for i in obs.size():
 		obs[i].select(opts[i])
+
+
+func _update_map_desc() -> void:
+	var i := map_opt.selected
+	map_desc.text = L.t(D.MAPS[i][2]) if i < D.MAPS.size() else L.t("Type de carte et disposition tirés au hasard.")
+
+
+func _show_load() -> void:
+	var p = SavePanel.new()
+	add_child(p)
+	p.build(main, false)
 
 
 func _opt(grid: GridContainer, label: String, items: Array, sel: int) -> OptionButton:
@@ -275,7 +310,12 @@ func _start() -> void:
 		"rich": res_opt.selected == 1,
 		"reveal": fog_opt.selected == 1,
 		"speed": [1.0, 1.5, 2.0][speed_opt.selected],
+		"map": D.MAPS[mini(map_opt.selected, D.MAPS.size() - 1)][0],
+		"seed": D.MAP_SEED,
 	}
+	if map_opt.selected >= D.MAPS.size():
+		s["map"] = D.MAPS[randi() % D.MAPS.size()][0]
+		s["seed"] = randi() % 1000000
 	main.saved_setup = _snapshot()
 	main.start_game(s)
 

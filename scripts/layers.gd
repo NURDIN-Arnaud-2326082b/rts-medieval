@@ -11,6 +11,8 @@ var ghost_type := ""
 var ghost_ok := true
 var ghost_origin := Vector2i.ZERO
 var ghost_color := Color.WHITE
+## Tracé de mur : liste de [Vector2i, état] (0 = invalide, 1 = valide, 2 = trop cher).
+var ghost_tiles: Array = []
 
 
 func _process(_delta: float) -> void:
@@ -84,6 +86,17 @@ func _draw_fx() -> void:
 
 func _draw_ghost() -> void:
 	if ghost_type == "":
+		return
+	if not ghost_tiles.is_empty():
+		for it in ghost_tiles:
+			var tt := Vector2(it[0])
+			var q := PackedVector2Array([D.iso(tt), D.iso(tt + Vector2(1, 0)), D.iso(tt + Vector2(1, 1)), D.iso(tt + Vector2(0, 1))])
+			var cols := [Color(0.95, 0.15, 0.1, 0.4), Color(0.2, 0.9, 0.3, 0.35), Color(0.95, 0.75, 0.15, 0.4)]
+			draw_colored_polygon(q, cols[int(it[1])])
+			if int(it[1]) != 0:
+				draw_set_transform(D.iso(tt + Vector2(0.5, 0.5)), 0.0, Vector2.ONE)
+				Art.building(self, ghost_type, ghost_color, true, 1.0, 0.0, 1.0, 1.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	var sz: int = D.BUILDINGS[ghost_type]["size"]
 	for y in sz:
