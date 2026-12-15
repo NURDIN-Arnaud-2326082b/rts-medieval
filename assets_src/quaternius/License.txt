@@ -1,0 +1,4 @@
+Horse.glb / Horse_White.glb — "Ultimate Animated Animal Pack" by Quaternius (quaternius.com)
+License: CC0 1.0 Universal (public domain) — https://creativecommons.org/publicdomain/zero/1.0/
+Official page: https://quaternius.com/packs/ultimateanimatedanimals.html
+(files obtained from the mirror github.com/trebeljahr/quaternius-showcase, public/glb/animals_pack/)

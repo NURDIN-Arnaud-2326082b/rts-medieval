@@ -92,7 +92,18 @@ sont celles de Windows (Microsoft YaHei, Yu Gothic, Malgun Gothic).
 
 ## Graphismes et sons
 
-Aucun asset externe n'est utilisé. Tous les visuels (terrain via shader, unités, bâtiments, arbres, icônes) sont dessinés de façon procédurale par le code (`scripts/art.gd`, `shaders/terrain.gdshader`). Les effets sonores sont synthétisés au lancement (`scripts/sfx.gd`). Il n'y a donc aucune contrainte de licence.
+**Bâtiments, arbres, ressources, champs, palissades, bélier et mangonneau** : rendus isométriques des kits 3D gratuits de **Kenney** (www.kenney.nl), sous licence **CC0** (domaine public, utilisation libre y compris commerciale) :
+[Fantasy Town Kit](https://kenney.nl/assets/fantasy-town-kit), [Castle Kit](https://kenney.nl/assets/castle-kit) et [Nature Kit](https://kenney.nl/assets/nature-kit). Merci à Kenney !
+
+- Les modèles source et leurs licences sont dans `assets_src/kenney/` (ignorés par l'import de Godot).
+- `tools/bake_kenney.gd` assemble les pièces (maisons, hôtel de ville, château…), les photographie en vue isométrique 2:1 à l'échelle exacte des cases et recolore toits et bannières pour les 4 couleurs de joueur. Le résultat est dans `assets/kenney/` (images + `sprites.json` pour les points d'ancrage). Pour régénérer : `godot --path . -s res://tools/bake_kenney.gd` (avec fenêtre ; `-- --only=house,tower` pour une partie).
+- Si ces images sont absentes, le jeu revient automatiquement à l'ancien rendu vectoriel (`scripts/art.gd`).
+
+**Personnages** (villageois, milice, lancier, arbalétrier, garde, éclaireur, chevalier) : modèles animés du **KayKit Character Pack : Adventurers** de **Kay Lousberg** ([kaylousberg.itch.io](https://kaylousberg.itch.io/kaykit-adventurers), [GitHub](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)), licence **CC0**. Chevaux : **Animals Pack** de **Quaternius** ([quaternius.com](https://quaternius.com)), licence **CC0**. Sources et licences dans `assets_src/kaykit/` et `assets_src/quaternius/`.
+
+- Le même outil `tools/bake_kenney.gd` pose chaque personnage (repos, marche, attaque, travail, ramassage, mort), de face et de dos, et produit une planche par type d'unité et par couleur de joueur (`assets/kenney/unit_<type>_<joueur>.png` + `units.json`). Pour ne régénérer que les unités : `-- --only=units`.
+
+Le terrain (shader), les icônes de commande et les effets restent dessinés par le code. Les effets sonores sont synthétisés au lancement (`scripts/sfx.gd`).
 
 ## Structure
 
@@ -109,7 +120,8 @@ scripts/resource_node.gd  Ressources naturelles
 scripts/ai.gd             IA (économie, construction, recherche, armée, vagues d'attaque)
 scripts/controller.gd     Contrôles joueur (caméra, sélection, ordres, placement)
 scripts/layers.gd         Calques de rendu (cadavres, ruines, projectiles, fantôme de placement)
-scripts/art.gd            Graphismes vectoriels procéduraux
+scripts/art.gd            Rendu : sprites Kenney/KayKit + dessins vectoriels (icônes, effets, secours)
+scripts/sprites.gd        Chargement et dessin des sprites et planches d'unités (ancrage, équipe, animation)
 scripts/sfx.gd            Sons synthétisés
 scripts/ui/*.gd           Interface : HUD, menu, minimap, panneau d'info, thème
 ```

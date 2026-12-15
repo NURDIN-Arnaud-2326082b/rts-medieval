@@ -637,7 +637,7 @@ func _draw() -> void:
 			top = e.position + Vector2(-w * 0.5, -36.0 if e.radius < 0.3 else -42.0)
 		else:
 			w = 30.0 + e.size * 14.0
-			top = e.position + Vector2(-w * 0.5, -float(Art.BH.get(e.type, 40.0)) - 8.0)
+			top = e.position + Vector2(-w * 0.5, -Art.bh(e.type) - 8.0)
 		var ratio := clampf(e.hp / e.max_hp(), 0.0, 1.0)
 		draw_rect(Rect2(top - Vector2(1, 1), Vector2(w + 2, 6)), Color(0, 0, 0, 0.75))
 		var col := Color(0.2, 0.85, 0.25) if ratio > 0.5 else (Color(0.95, 0.75, 0.15) if ratio > 0.25 else Color(0.95, 0.2, 0.15))

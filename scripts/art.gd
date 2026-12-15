@@ -3,6 +3,7 @@ extends RefCounted
 ## Toutes les fonctions dessinent sur un CanvasItem, origine = point au sol.
 
 const D = preload("res://scripts/data.gd")
+const Sprites = preload("res://scripts/sprites.gd")
 const LINE := Color(0, 0, 0, 0.45)
 const WOOD := Color(0.5, 0.33, 0.18)
 const WOOD_L := Color(0.72, 0.53, 0.31)
@@ -16,6 +17,13 @@ const STEEL := Color(0.72, 0.74, 0.78)
 const BH := {"towncenter": 82.0, "castle": 80.0, "tower": 86.0, "mill": 64.0, "house": 40.0, "barracks": 48.0,
 	"archery": 44.0, "stable": 40.0, "blacksmith": 60.0, "siegeworkshop": 60.0, "lumbercamp": 34.0,
 	"miningcamp": 34.0, "farm": 6.0, "palisade": 26.0}
+
+
+## Hauteur visuelle d'un bâtiment au-dessus de son centre (barres de vie, clics).
+static func bh(type: String) -> float:
+	if Sprites.has(type + "_0"):
+		return maxf(Sprites.height(type + "_0") - 8.0, 12.0)
+	return float(BH.get(type, 40.0))
 
 
 static func P(x: float, y: float, z: float) -> Vector2:
@@ -205,6 +213,36 @@ static func building(ci: CanvasItem, type: String, col: Color, built := true, pr
 	if not built and type != "farm":
 		foundation(ci, size, prog)
 		return
+	if Sprites.has("farm_0") and type == "farm":
+		if built:
+			Sprites.draw(ci, "farm_%d" % (2 if extra > 0.6 else (1 if extra > 0.25 else 0)))
+		else:
+			Sprites.draw(ci, "farm_0", Vector2.ZERO, Color(1, 1, 1, 0.35 + prog * 0.65))
+		return
+	if type == "palisade" and Sprites.has("palisade_x_0"):
+		var tm := Sprites.team(col)
+		var code := int(extra)
+		var nm := "palisade_post" if (code == 0 or code == 3) else ("palisade_x" if code == 1 else "palisade_y")
+		Sprites.draw(ci, "%s_%d" % [nm, tm])
+		return
+	if Sprites.has(type + "_0"):
+		pad(ci, size, Color(0.56, 0.49, 0.36, 0.85))
+		Sprites.draw(ci, "%s_%d" % [type, Sprites.team(col)])
+	else:
+		_building_vector(ci, type, col, t)
+	if built and hp_ratio < 0.6 and type != "farm" and type != "palisade":
+		var h := size * 0.3
+		fire(ci, P(-h, h * 0.5, 10), t, 0.8 + size * 0.15)
+		if hp_ratio < 0.35:
+			fire(ci, P(h * 0.6, -h * 0.4, 18), t + 1.7, 0.8 + size * 0.15)
+			fire(ci, P(h * 0.2, h, 6), t + 0.6, 0.7 + size * 0.1)
+
+
+## Ancien rendu vectoriel (utilisé si les sprites Kenney sont absents).
+static func _building_vector(ci: CanvasItem, type: String, col: Color, t: float) -> void:
+	var extra := 1.0
+	var built := true
+	var prog := 1.0
 	match type:
 		"towncenter": _towncenter(ci, col, t)
 		"house": _house(ci, col, t)
@@ -220,12 +258,6 @@ static func building(ci: CanvasItem, type: String, col: Color, built := true, pr
 		"tower": _tower(ci, col, t)
 		"siegeworkshop": _siegeworkshop(ci, col, t)
 		"castle": _castle(ci, col, t)
-	if built and hp_ratio < 0.6 and type != "farm" and type != "palisade":
-		var h := size * 0.3
-		fire(ci, P(-h, h * 0.5, 10), t, 0.8 + size * 0.15)
-		if hp_ratio < 0.35:
-			fire(ci, P(h * 0.6, -h * 0.4, 18), t + 1.7, 0.8 + size * 0.15)
-			fire(ci, P(h * 0.2, h, 6), t + 0.6, 0.7 + size * 0.1)
 
 
 static func foundation(ci: CanvasItem, size: int, prog: float) -> void:
@@ -554,7 +586,23 @@ static func rubble(ci: CanvasItem, size: int, alpha: float) -> void:
 
 # ---------------------------------------------------------------- unités
 
+## Unité rendue depuis les planches KayKit : ombre, socle aux couleurs du joueur, image animée.
+static func unit_anim(ci: CanvasItem, type: String, col: Color, anim: String, idx: int, back := false, carrying := "") -> void:
+	var big := type == "scout" or type == "knight"
+	var r := 12.0 if big else 6.5
+	ellipse(ci, Vector2.ZERO, r, r * 0.42, Color(0, 0, 0, 0.3))
+	ellipse(ci, Vector2.ZERO, r * 0.72, r * 0.3, Color(col.r, col.g, col.b, 0.55))
+	if carrying != "" and back:
+		_carry(ci, carrying)
+	Sprites.draw_unit(ci, type, Sprites.team(col), anim, idx, back)
+	if carrying != "" and not back:
+		_carry(ci, carrying)
+
+
 static func unit(ci: CanvasItem, type: String, col: Color, f: int, tool := "", carrying := "") -> void:
+	if type != "ram" and type != "mangonel" and Sprites.has_unit(type):
+		unit_anim(ci, type, col, "idle", 0, false, carrying)
+		return
 	match type:
 		"villager":
 			ellipse(ci, Vector2.ZERO, 7, 3, Color(0, 0, 0, 0.28))
@@ -582,10 +630,14 @@ static func unit(ci: CanvasItem, type: String, col: Color, f: int, tool := "", c
 			ellipse(ci, Vector2(0, 0), 14, 4.5, Color(0, 0, 0, 0.3))
 			_horse(ci, f, Color(0.35, 0.27, 0.22), col)
 			_human(ci, f, {"tunic": col, "head": "plume", "plume": col, "weapon": "lance", "rider": true, "armor": true, "shield": true, "off": Vector2(-1, -11)})
-		"ram":
-			_ram(ci, col, f)
-		"mangonel":
-			_mangonel(ci, col, f)
+		"ram", "mangonel":
+			if Sprites.has("u_ram_0"):
+				ellipse(ci, Vector2.ZERO, 17, 6, Color(0, 0, 0, 0.3))
+				Sprites.draw(ci, "u_%s_%d" % [type, Sprites.team(col)], Vector2(3.0 if f == 3 else 0.0, 0))
+			elif type == "ram":
+				_ram(ci, col, f)
+			else:
+				_mangonel(ci, col, f)
 
 
 static func _carry(ci: CanvasItem, res: String) -> void:
@@ -793,6 +845,13 @@ static func _mangonel(ci: CanvasItem, col: Color, f: int) -> void:
 
 static func corpse(ci: CanvasItem, type: String, col: Color, alpha: float) -> void:
 	var c := Color(col.r, col.g, col.b, alpha).darkened(0.2)
+	if (type == "ram" or type == "mangonel") and Sprites.has("u_ram_dead_0"):
+		Sprites.draw(ci, "u_%s_dead_%d" % [type, Sprites.team(col)], Vector2.ZERO, Color(1, 1, 1, alpha))
+		return
+	if type != "ram" and type != "mangonel" and Sprites.has_unit(type):
+		ellipse(ci, Vector2(1, -1), 9, 3, Color(0.35, 0.05, 0.05, alpha * 0.4))
+		Sprites.draw_unit(ci, type, Sprites.team(col), "dead", 0, false, Vector2.ZERO, Color(1, 1, 1, alpha))
+		return
 	if type == "ram" or type == "mangonel":
 		for i in 5:
 			ci.draw_line(Vector2(-12 + i * 5, -2 - (i % 2) * 3), Vector2(-6 + i * 5, -5 + (i % 3) * 2), Color(0.4, 0.27, 0.15, alpha), 3.0)
@@ -808,6 +867,10 @@ static func corpse(ci: CanvasItem, type: String, col: Color, alpha: float) -> vo
 # ---------------------------------------------------------------- ressources
 
 static func tree(ci: CanvasItem, v: int, alpha := 1.0) -> void:
+	if Sprites.has("tree_0"):
+		ellipse(ci, Vector2(6, 1), 17, 6.5, Color(0, 0, 0, 0.22 * alpha))
+		Sprites.draw(ci, "tree_%d" % (v % 12), Vector2.ZERO, Color(1, 1, 1, alpha), v % 2 == 1)
+		return
 	var hue := 0.85 + (v % 7) * 0.05
 	ellipse(ci, Vector2(5, 0), 15, 5.5, Color(0, 0, 0, 0.25 * alpha))
 	if v % 6 >= 4:
@@ -838,6 +901,10 @@ static func resource(ci: CanvasItem, type: String, v: int, ratio: float) -> void
 		"tree":
 			tree(ci, v)
 		"gold", "stone":
+			if Sprites.has("gold_0"):
+				ellipse(ci, Vector2(3, 0), 17, 6.5, Color(0, 0, 0, 0.22))
+				Sprites.draw(ci, "%s_%d" % [type, v % 4], Vector2.ZERO, Color.WHITE, v % 2 == 1, 0.75 + 0.25 * clampf(ratio * 1.5, 0.0, 1.0))
+				return
 			ellipse(ci, Vector2(2, -1), 15, 6, Color(0, 0, 0, 0.25))
 			var base := Color(0.47, 0.42, 0.35) if type == "gold" else Color(0.6, 0.6, 0.62)
 			poly(ci, [Vector2(-14, 0), Vector2(-15, -7), Vector2(-7, -15), Vector2(3, -14), Vector2(12, -8), Vector2(13, 0)], base)
@@ -855,9 +922,11 @@ static func resource(ci: CanvasItem, type: String, v: int, ratio: float) -> void
 				poly(ci, [Vector2(4, 0), Vector2(6, -6), Vector2(14, -5), Vector2(16, 1)], base.lightened(0.1))
 		"berries":
 			ellipse(ci, Vector2(1, -1), 12, 4.5, Color(0, 0, 0, 0.25))
-			for b in [Vector3(-6, -6, 6), Vector3(5, -6, 6), Vector3(0, -11, 7)]:
+			if Sprites.has("berries_0"):
+				Sprites.draw(ci, "berries_%d" % (v % 2), Vector2.ZERO, Color.WHITE, v % 2 == 1)
+			for b in ([] if Sprites.has("berries_0") else [Vector3(-6, -6, 6), Vector3(5, -6, 6), Vector3(0, -11, 7)]):
 				ci.draw_circle(Vector2(b.x, b.y), b.z, Color(0.17, 0.38, 0.15))
-			for b in [Vector3(-7, -7, 4), Vector3(4, -7, 4), Vector3(-1, -12, 4.5)]:
+			for b in ([] if Sprites.has("berries_0") else [Vector3(-7, -7, 4), Vector3(4, -7, 4), Vector3(-1, -12, 4.5)]):
 				ci.draw_circle(Vector2(b.x, b.y), b.z, Color(0.25, 0.5, 0.2))
 			var cnt := int(2 + ratio * 9)
 			for i in cnt:
@@ -877,6 +946,13 @@ static func icon(ci: CanvasItem, kind: String, id: String, col: Color, c: Vector
 			unit(ci, id, col, 0, "", "")
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"building":
+			if Sprites.has(id + "_0") or (id == "palisade" and Sprites.has("palisade_post_0")):
+				var nm := "palisade_post" if id == "palisade" else id
+				Sprites.draw_fit(ci, "%s_%d" % [nm, Sprites.team(col)], c, s * 0.96)
+				return
+			if id == "farm" and Sprites.has("farm_2"):
+				Sprites.draw_fit(ci, "farm_2", c, s * 0.96)
+				return
 			var size: int = D.BUILDINGS[id]["size"]
 			var bh: float = BH.get(id, 40.0)
 			var sc := minf(s / (size * 64.0 + 10.0), s / (size * 32.0 + bh + 6.0))

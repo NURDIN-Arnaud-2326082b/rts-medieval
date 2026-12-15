@@ -59,6 +59,23 @@ func max_hp() -> float:
 	return st["hp"]
 
 
+## Raccord des palissades : 0 = poteau, 1 = voisins sur l'axe x, 2 = sur l'axe y, 3 = les deux.
+func wall_code() -> int:
+	var c := 0
+	if _is_wall(tx - 1, ty) or _is_wall(tx + 1, ty):
+		c |= 1
+	if _is_wall(tx, ty - 1) or _is_wall(tx, ty + 1):
+		c |= 2
+	return c
+
+
+func _is_wall(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= game.n or y >= game.n:
+		return false
+	var e = game.ents.get(game.foot[y * game.n + x])
+	return e != null and e.kind == "building" and e.type == "palisade" and e.pid == pid
+
+
 func garrison_cap() -> int:
 	return int(st.get("garrison", 0)) if built else 0
 
@@ -73,6 +90,8 @@ func tick(dt: float) -> void:
 	var key := "%d%d%d" % [1 if built else 0, int(progress * 20.0), int(hp / max_hp() * 5.0)]
 	if type == "farm":
 		key += str(int(amount / max_amount * 12.0))
+	elif type == "palisade":
+		key += str(wall_code())
 	if key != last_key:
 		last_key = key
 		queue_redraw()
@@ -144,4 +163,6 @@ func _draw() -> void:
 		var pts := PackedVector2Array([Art.P(-h, -h, 0), Art.P(h, -h, 0), Art.P(h, h, 0), Art.P(-h, h, 0), Art.P(-h, -h, 0)])
 		draw_polyline(pts, sel_color, 1.5, true)
 	var extra := amount / max_amount if type == "farm" else 1.0
+	if type == "palisade":
+		extra = float(wall_code())
 	Art.building(self, type, color, built, progress, anim_t, hp / max_hp(), extra)

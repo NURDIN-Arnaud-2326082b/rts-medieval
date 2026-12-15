@@ -1404,6 +1404,4 @@ func entity_at(wp: Vector2):
 
 
 func Art_BH(type: String) -> float:
-	return {"towncenter": 82.0, "castle": 80.0, "tower": 86.0, "mill": 64.0, "house": 40.0, "barracks": 48.0,
-		"archery": 44.0, "stable": 40.0, "blacksmith": 60.0, "siegeworkshop": 60.0, "lumbercamp": 34.0,
-		"miningcamp": 34.0, "farm": 6.0, "palisade": 26.0}.get(type, 40.0)
+	return preload("res://scripts/art.gd").bh(type)

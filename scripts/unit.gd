@@ -36,6 +36,7 @@ var resume = null
 
 var cd := 0.0
 var dir := 1.0
+var face_up := false
 var anim_t := 0.0
 var moving := false
 var working := false
@@ -198,6 +199,8 @@ func _follow(dt: float) -> bool:
 	var sx := d.x - d.y
 	if absf(sx) > 0.02:
 		dir = 1.0 if sx > 0.0 else -1.0
+	if absf(d.x + d.y) > 0.02:
+		face_up = d.x + d.y < 0.0
 	moving = true
 	return pi_ >= path.size()
 
@@ -207,6 +210,8 @@ func _face(pt: Vector2) -> void:
 	var sx := d.x - d.y
 	if absf(sx) > 0.02:
 		dir = 1.0 if sx > 0.0 else -1.0
+	if absf(d.x + d.y) > 0.02:
+		face_up = d.x + d.y < 0.0
 
 
 func _path_to_ent(e) -> void:
@@ -522,17 +527,23 @@ func _after_build(b) -> void:
 
 # ------------------------------------------------------------------ rendu
 
-func _update_frame() -> void:
-	var f := 0
+## Animation à afficher : [nom, image]. Le nom suit les planches KayKit (units.json).
+func _anim() -> Array:
 	if atk_anim > 0.0:
-		f = 3
-	elif moving:
-		f = 1 + int(anim_t * 6.0) % 2
-	elif working:
-		f = 0 if int(anim_t * 2.6) % 2 == 0 else 3
+		return ["atk", clampi(int((1.0 - atk_anim / 0.35) * 4.0), 0, 3)]
+	if moving:
+		return ["walk", int(anim_t * 10.0) % 6]
+	if working:
+		var a := "gath" if (tool == "basket" or tool == "hoe") else "work"
+		return [a, int(anim_t * 5.0) % 4]
+	return ["idle", 0]
+
+
+func _update_frame() -> void:
+	var an := _anim()
 	scale.x = dir
 	var shown := tool if (state == "gather" or state == "build" or state == "return") else ""
-	var key := "%d%d%d%s%s" % [f, 1 if carry > 0.5 else 0, 1 if selected else 0, shown, carry_type]
+	var key := "%s%d%d%d%d%s%s" % [an[0], an[1], 1 if face_up else 0, 1 if carry > 0.5 else 0, 1 if selected else 0, shown, carry_type]
 	if key != frame_key:
 		frame_key = key
 		queue_redraw()
@@ -549,6 +560,11 @@ func _draw() -> void:
 	if selected:
 		var r := 9.0 if radius < 0.3 else 15.0
 		Art.ellipse_line(self, Vector2(0, 0), r, r * 0.5, sel_color, 1.5)
+	var carrying := carry_type if carry > 0.5 else ""
+	if Art.Sprites.has_unit(type):
+		var an := _anim()
+		Art.unit_anim(self, type, color, an[0], an[1], face_up, carrying)
+		return
 	var f := 0
 	if atk_anim > 0.0:
 		f = 3
@@ -556,5 +572,4 @@ func _draw() -> void:
 		f = 1 + int(anim_t * 6.0) % 2
 	elif working:
 		f = 0 if int(anim_t * 2.6) % 2 == 0 else 3
-	var carrying := carry_type if carry > 0.5 else ""
 	Art.unit(self, type, color, f, tool if (state == "gather" or state == "build" or state == "return") else "", carrying)
